@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pdfplumber
+langchain
+langchain-community
+langchain-text-splitters
+langchain-ollama
+chromadb
+sentence-transformers
+openai-whisper
+imageio-ffmpeg
+gTTS
+python-dotenv
+httpx

@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+
+# LexAI Specific
+backend/uploads/
+backend/vectorstore/
+backend/lexai_notes.db
+backend/server.log
+
+# Frontend
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db

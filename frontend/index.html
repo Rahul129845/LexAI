@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexAI — Legal Document Simplifier</title>
+  <meta name="description" content="AI-powered voice and text legal document simplifier using RAG technology. Upload any legal PDF and get plain-English explanations, compare contracts, and save insights instantly." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- pdf.js for embedded PDF viewer with page jump -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="style.css?v=6" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">⚖️</div>
+        <div>
+          <span class="logo-title">LexAI</span>
+          <span class="logo-sub">Legal Document Simplifier</span>
+        </div>
+      </div>
+      <div class="header-center">
+        <!-- Mode Tabs -->
+        <div class="mode-tabs" id="modeTabs">
+          <button class="mode-tab active" id="tabAnalyze" onclick="switchMode('analyze')">
+            <span>📄</span> Analyze
+          </button>
+          <button class="mode-tab" id="tabCompare" onclick="switchMode('compare')">
+            <span>⚖️</span> Compare
+          </button>
+        </div>
+      </div>
+      <div class="header-right">
+        <span class="badge badge-green" id="ollamaStatus">⬤ Checking Ollama...</span>
+        <span class="badge badge-blue">RAG Powered</span>
+        <!-- Insights Tray Trigger -->
+        <button class="btn-insights-trigger" id="insightsTrayBtn" onclick="toggleInsightsTray()" title="My Saved Insights">
+          <span>⭐</span>
+          <span class="insights-count" id="insightsCount" style="display:none">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="mainLayout">
+
+    <!-- ═══════════════════════════════════════════════ -->
+    <!-- LEFT PANEL — Analyze Mode                       -->
+    <!-- ═══════════════════════════════════════════════ -->
+    <aside class="panel panel-left" id="analyzePanel">
+
+      <!-- Upload Card (shown before doc loaded) -->
+      <div class="card" id="uploadCard">
+        <div class="card-header">
+          <span class="card-icon">📄</span>
+          <h2 class="card-title">Upload Document</h2>
+        </div>
+        <div class="upload-zone" id="uploadZone">
+          <div class="upload-icon">📁</div>
+          <p class="upload-label">Drop your PDF here</p>
+          <p class="upload-hint">or click to browse</p>
+          <input type="file" id="fileInput" accept=".pdf" hidden />
+        </div>
+        <div class="doc-info" id="docInfo" style="display:none">
+          <div class="doc-info-row">
+            <span class="doc-name" id="docName"></span>
+          </div>
+          <div class="doc-stats" id="docStats"></div>
+          <div class="doc-status" id="docStatus" style="display:none">
+            <span class="spinner" id="uploadSpinner" style="display:none; width: 14px; height: 14px; border-width: 2px; border-top-color: var(--accent);"></span>
+            <span id="docStatusText">Processing...</span>
+          </div>
+          <div class="progress-bar-wrap" id="progressWrap" style="display:none; margin-top: 8px;">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <div class="doc-actions" id="docActions" style="display:none">
+            <button class="btn btn-outline" id="replaceDoc" style="padding: 6px 12px; font-size: 13px;">Replace file</button>
+            <button class="btn btn-outline" id="removeDoc" style="padding: 6px 12px; font-size: 13px; color: var(--danger); border-color: rgba(239, 68, 68, 0.3);">Remove file</button>
+          </div>
+        </div>
+        <div class="alert" id="uploadAlert" style="display:none"></div>
+      </div>
+
+      <!-- PDF Viewer (shown after doc loaded) -->
+      <div class="card pdf-viewer-card" id="pdfViewerCard" style="display:none">
+        <div class="card-header">
+          <span class="card-icon">📑</span>
+          <h2 class="card-title" id="pdfViewerTitle">Document Viewer</h2>
+          <div class="card-actions">
+            <span class="pdf-page-indicator" id="pdfPageIndicator">Page 1</span>
+            <button class="btn btn-outline" id="changePdfBtn" style="padding: 4px 10px; font-size: 12px;" onclick="document.getElementById('fileInput').click()">Change</button>
+          </div>
+        </div>
+        <div class="pdf-canvas-wrap" id="pdfCanvasWrap">
+          <canvas id="pdfCanvas"></canvas>
+          <div class="pdf-highlight-layer" id="pdfHighlightLayer"></div>
+        </div>
+        <div class="pdf-nav">
+          <button class="btn btn-outline pdf-nav-btn" id="pdfPrevBtn" onclick="pdfNavigate(-1)">← Prev</button>
+          <span id="pdfPageNum">1 / 1</span>
+          <button class="btn btn-outline pdf-nav-btn" id="pdfNextBtn" onclick="pdfNavigate(1)">Next →</button>
+        </div>
+      </div>
+
+      <!-- Clause Navigator (shown after doc loaded) -->
+      <div class="card clause-nav-card" id="clauseNavCard" style="display:none">
+        <div class="card-header">
+          <span class="card-icon">🔎</span>
+          <h2 class="card-title">Clause Navigator</h2>
+          <span class="clause-count-badge" id="clauseCountBadge">0 clauses</span>
+        </div>
+        <div id="clauseNavEmpty" style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px 0;">
+          No clauses detected.
+        </div>
+        <div class="clause-nav-list" id="clauseNavList" style="display:none"></div>
+      </div>
+
+    </aside>
+
+    <!-- ═══════════════════════════════════════════════ -->
+    <!-- LEFT PANEL — Compare Mode                       -->
+    <!-- ═══════════════════════════════════════════════ -->
+    <aside class="panel panel-left" id="comparePanel" style="display:none">
+
+      <!-- Base Document Upload -->
+      <div class="card" id="baseDocCard">
+        <div class="card-header">
+          <span class="card-icon" style="font-size:16px">📄</span>
+          <h2 class="card-title" style="font-size:14px">Base Document</h2>
+          <span class="compare-badge">Doc A</span>
+        </div>
+        <div class="upload-zone upload-zone-sm" id="baseUploadZone">
+          <div class="upload-icon" style="font-size:24px">📁</div>
+          <p class="upload-label" style="font-size:13px">Drop Base PDF here</p>
+          <p class="upload-hint">original / version A</p>
+          <input type="file" id="baseFileInput" accept=".pdf" hidden />
+        </div>
+        <div class="doc-info" id="baseDocInfo" style="display:none">
+          <span class="doc-name" id="baseDocName"></span>
+          <div class="doc-stats" id="baseDocStats"></div>
+        </div>
+      </div>
+
+      <!-- Target Document Upload -->
+      <div class="card" id="targetDocCard">
+        <div class="card-header">
+          <span class="card-icon" style="font-size:16px">📄</span>
+          <h2 class="card-title" style="font-size:14px">Target Document</h2>
+          <span class="compare-badge compare-badge-b">Doc B</span>
+        </div>
+        <div class="upload-zone upload-zone-sm" id="targetUploadZone">
+          <div class="upload-icon" style="font-size:24px">📁</div>
+          <p class="upload-label" style="font-size:13px">Drop Target PDF here</p>
+          <p class="upload-hint">revised / version B</p>
+          <input type="file" id="targetFileInput" accept=".pdf" hidden />
+        </div>
+        <div class="doc-info" id="targetDocInfo" style="display:none">
+          <span class="doc-name" id="targetDocName"></span>
+          <div class="doc-stats" id="targetDocStats"></div>
+        </div>
+      </div>
+
+      <!-- Compare Action -->
+      <button class="btn btn-compare" id="compareBtn" disabled onclick="runComparison()">
+        <span id="compareIcon">⚖️</span>
+        <span id="compareBtnText">Compare Documents</span>
+        <span class="spinner" id="compareSpinner" style="display:none"></span>
+      </button>
+      <div class="alert" id="compareAlert" style="display:none"></div>
+
+    </aside>
+
+    <!-- ═══════════════════════════════════════════════ -->
+    <!-- RIGHT PANEL — Chat / Results                    -->
+    <!-- ═══════════════════════════════════════════════ -->
+    <section class="panel panel-right">
+
+
+      <!-- Chat Area -->
+      <div class="chat-area" id="chatArea" style="display:none">
+        <div class="chat-container" id="analyzeChatContainer">
+          <!-- Analyze chat bubbles append here -->
+        </div>
+        <div class="chat-container" id="compareChatContainer" style="display:none">
+          <!-- Compare chat bubbles append here -->
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon" id="emptyIcon">⚖️</div>
+        <h3 id="emptyTitle">Upload a legal document to get started</h3>
+        <p id="emptySub">Supports contracts, NDAs, rental agreements, terms of service, and more. Ask questions by text or voice.</p>
+        
+        <div class="prompt-suggestions fade-in" id="promptSuggestions" style="display:none; width: 100%; max-width: 500px; margin-top: 24px;">
+          <h4 style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px; text-align: left; text-transform: uppercase; letter-spacing: 0.5px;">Try asking:</h4>
+          <div class="suggestion-chips" style="display: flex; flex-direction: column; gap: 8px;">
+            <button class="btn-prompt">Summarize this document</button>
+            <button class="btn-prompt">What are the termination clauses?</button>
+            <button class="btn-prompt">List out the risks in this agreement</button>
+          </div>
+        </div>
+        
+        <div class="empty-features" id="emptyFeatures">
+          <div class="feature-chip">📄 PDF Parsing</div>
+          <div class="feature-chip">🧠 RAG Retrieval</div>
+          <div class="feature-chip">🎤 Voice Queries</div>
+          <div class="feature-chip">🔊 Audio Response</div>
+          <div class="feature-chip">⚠️ Risk Detection</div>
+          <div class="feature-chip">⭐ Save Insights</div>
+        </div>
+      </div>
+
+      <!-- Query Input (Analyze mode only) -->
+      <div class="card query-card" id="queryCard">
+        <div class="query-input-group">
+          <textarea
+            id="queryInput"
+            class="query-textarea"
+            placeholder="Ask anything about your legal document... e.g. 'What are the termination conditions?'"
+            rows="2"
+          ></textarea>
+          <div class="query-controls" title="Upload a document first">
+            <button class="btn btn-outline" id="voiceBtn" title="Upload a document first" disabled>
+              <span id="voiceIcon">🎤</span>
+            </button>
+            <button class="btn btn-primary" id="queryBtn" title="Upload a document first" disabled>
+              <span id="queryBtnText">Ask</span>
+              <span class="spinner" id="querySpinner" style="display:none"></span>
+            </button>
+          </div>
+        </div>
+        <div class="voice-status" id="voiceStatus" style="display:none">
+          <div class="voice-wave">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="voiceStatusText">Listening...</span>
+        </div>
+        <div class="alert" id="queryAlert" style="display:none"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>LexAI · Powered by Ollama + Whisper + ChromaDB · Fully Local &amp; Free</p>
+  </footer>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <!-- INSIGHTS TRAY (sliding right-edge panel)                   -->
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <div class="insights-overlay" id="insightsOverlay" onclick="toggleInsightsTray()"></div>
+  <aside class="insights-tray" id="insightsTray">
+    <div class="insights-tray-header">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:20px">⭐</span>
+        <h2 style="font-size:16px; font-weight:700;">My Saved Insights</h2>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="btn btn-outline" id="exportNotesBtn" onclick="exportNotes()" style="padding:6px 12px; font-size:12px;">📥 Export</button>
+        <button class="btn-icon" onclick="toggleInsightsTray()" title="Close">✕</button>
+      </div>
+    </div>
+    <div class="insights-tray-body" id="insightsTrayBody">
+      <div class="insights-empty" id="insightsEmpty">
+        <span style="font-size:36px; opacity:0.4;">⭐</span>
+        <p>No saved insights yet.</p>
+        <p style="font-size:12px; color: var(--text-muted);">Click the ⭐ button on any AI response to save it here.</p>
+      </div>
+    </div>
+  </aside>
+
+  <script src="app.js?v=6"></script>
+</body>
+</html>
